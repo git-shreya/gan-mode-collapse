@@ -18,12 +18,13 @@ import tempfile
 import gradio as gr
 import numpy as np
 import torch
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from src.models import load_generator
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-DISPLAY_SIZE = 192  # images are generated at 64x64 and upscaled only for viewing
+DISPLAY_SIZE = 128  # generated at 64x64; a 2x upscale keeps them crisper than a bigger blow-up
+TRUNCATION = 0.8   # sample z with a smaller spread: cleaner images, slightly less variety (inference only)
 CONF_THRESHOLD = 0.6
 
 G = None
@@ -34,7 +35,8 @@ CLF = None
 def to_pil(x):
     """(3,64,64) tensor in [-1,1] -> upscaled PIL image."""
     arr = ((x.clamp(-1, 1) + 1) * 127.5).round().byte().permute(1, 2, 0).cpu().numpy()
-    return Image.fromarray(arr).resize((DISPLAY_SIZE, DISPLAY_SIZE), Image.LANCZOS)
+    img = Image.fromarray(arr).resize((DISPLAY_SIZE, DISPLAY_SIZE), Image.BICUBIC)
+    return img.filter(ImageFilter.UnsharpMask(radius=1, percent=80, threshold=2))
 
 
 @torch.no_grad()
@@ -62,12 +64,12 @@ def generate(category, n, seed, state):
     rng = np.random.default_rng(int(seed) if seed not in (None, "") else None)
     msg = ""
     if category == "All categories" or CLF is None:
-        z = rng.standard_normal((n, G.nz)).astype(np.float32)
+        z = (TRUNCATION * rng.standard_normal((n, G.nz))).astype(np.float32)
     else:
         target = CLF.class_names.index(category)
         found = []
         for _ in range(30):  # sample in batches, keep what the classifier is confident about
-            zb = rng.standard_normal((256, G.nz)).astype(np.float32)
+            zb = (TRUNCATION * rng.standard_normal((256, G.nz))).astype(np.float32)
             pred, conf = CLF.predict(G(torch.from_numpy(zb).to(DEVICE)))
             keep = ((pred == target) & (conf >= CONF_THRESHOLD)).numpy()
             found.extend(zb[keep])

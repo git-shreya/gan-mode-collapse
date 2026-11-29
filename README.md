@@ -7,28 +7,39 @@ The assignment: study four generative architectures (Transformer, GAN, VAE, Diff
 | Phase | What I did | Where |
 |---|---|---|
 | 1. Comparative study | Working, advantages and disadvantages of all four architectures, compared on training stability, output quality, generation speed and latent-space interpretability. Disadvantages taken from each original paper where the authors stated them. | [`report/CAC_Report.pdf`](report/CAC_Report.pdf), Section 2 |
-| 2. Bottleneck selection | **GAN → mode collapse**, the "Helvetica scenario" named in Goodfellow et al. (2014). Fix: **spectral normalization** on every discriminator layer + **hinge loss**. | Report, Section 3 |
-| 3. Implementation & benchmarking | Baseline DCGAN vs improved GAN, same generator, data and settings. Metrics: FID, precision/recall, categories covered, KL divergence, inference latency. | [`src/`](src), [`results/`](results), Report Section 4 |
+| 2. Bottleneck selection | **GAN → mode collapse**, the "Helvetica scenario" named in Goodfellow et al. (2014). Modification: **spectral normalization** on every discriminator layer + **hinge loss** + **TTUR** (balanced learning rates) + **EMA** of generator weights. | Report, Section 3 |
+| 3. Implementation & benchmarking | Baseline DCGAN vs improved GAN, same generator, data and evaluation. Four training runs, each changing one thing, to reach the final modification. | [`src/`](src), [`results/`](results), [`notebooks/`](notebooks), Report Section 4 |
 | 4. Deployment | **Fashion Design Idea Generator** in Gradio (improved model only): generate by category, "more like this", mix two designs, download a mood board. | [`app.py`](app.py), Report Section 5 |
 
 ## Results
 
-> Fill this table from `results/metrics.csv` after running the notebook.
+Final improved model: **spectral norm + hinge loss + TTUR + EMA of generator weights** (v2). 10,000 generated images per model, 33,090 Myntra images in 20 categories, 64×64, free Colab T4.
 
-| Metric (10,000 samples) | Baseline DCGAN | Improved (SN + hinge) |
-|---|---|---|
-| FID ↓ | – | – |
-| Precision ↑ | – | – |
-| Recall ↑ | – | – |
-| Categories covered (of 20) ↑ | – | – |
-| KL(real ‖ generated categories) ↓ | – | – |
-| Latency, GPU batch 1 (ms/img) | – | – |
+| Metric | Baseline DCGAN | Improved (final) | |
+|---|---|---|---|
+| FID ↓ | 64.55 | **64.43** | tie |
+| Precision ↑ (quality) | 0.095 | **0.114** | +21% |
+| Recall ↑ (diversity) | 0.197 | **0.226** | +15% |
+| Categories covered ↑ | **18/20** | 15/20 | worse |
+| Generator loss std within epoch ↓ | ~1.1 | **~0.4** | steadier |
+| GPU latency, batch 64 (ms/img) | 0.190 | 0.186 | same generator |
 
-<!-- After training, uncomment:
-![Baseline (left) vs improved (right), same noise](results/side_by_side.png)
+The improved model gives cleaner images and covers more of the real data distribution (recall), trains far more steadily and costs nothing extra at inference. It still over-produces casual shoes and under-produces the rarest categories (briefs, socks, jeans), which is the main limitation.
+
+![Baseline (left) vs improved (right), same noise vectors](results/side_by_side.png)
 ![Category distribution](results/category_distribution.png)
 ![Training curves](results/training_curves.png)
--->
+
+### Training runs
+
+| Version | What changed | FID ↓ | Precision ↑ | Recall ↑ | Categories ↑ |
+|---|---|---|---|---|---|
+| Baseline | DCGAN, BatchNorm D, BCE loss | 64.55 | 0.095 | 0.197 | 18/20 |
+| v1 | SN on every D layer + hinge | 80.9 | 0.104 | 0.144 | 12/20 |
+| **v2 (final)** | + TTUR (lr_D 4× lr_G, β = 0, 0.9) + EMA | **64.43** | **0.114** | **0.226** | 15/20 |
+| v3 | + bigger SN-DCGAN discriminator (Miyato et al.) | 75.5 | 0.095 | 0.213 | 15/20 |
+
+v1's discriminator was too weak (hinge loss stuck near 1.5; 2.0 = random guessing), v3's was too strong (D loss fell, G loss kept rising). v2 balanced the two. Details in Report Section 4.6 and in [`results/ablation/`](results/ablation).
 
 ## The idea in one paragraph
 
@@ -40,24 +51,24 @@ A GAN's generator only learns through the discriminator's gradients. If the disc
 
 ## Run it (Google Colab, free T4)
 
-1. Open [`notebooks/CAC_GAN_Colab.ipynb`](notebooks/CAC_GAN_Colab.ipynb) in Colab and set **Runtime → T4 GPU**.
-2. Put this repo's URL in the setup cell and run all cells. Data, checkpoints and logs are saved to Google Drive; if Colab disconnects, re-run and training resumes.
-3. The last cell launches the demo with a public link.
+- [`notebooks/CAC_GAN_Colab.ipynb`](notebooks/CAC_GAN_Colab.ipynb): data preparation, baseline, v1, classifier and evaluation (with outputs).
+- [`notebooks/experiments/`](notebooks/experiments): the v2 and v3 runs, with outputs.
+- [`notebooks/export_checkpoints.ipynb`](notebooks/export_checkpoints.ipynb): exports the final checkpoints.
 
-Or from a terminal with a GPU:
+From a terminal with a GPU:
 
 ```bash
 pip install -r requirements.txt
 python -m src.data --out data/fashion64.npz --top_k 20
 python -m src.train --model baseline --epochs 40
-python -m src.train --model improved --epochs 40
+python -m src.train --model improved --out runs/improved_v2 --epochs 40 \
+    --lr_g 1e-4 --lr_d 4e-4 --betas 0.0 0.9 --ema 0.999
 python -m src.classifier
-python -m src.evaluate
-cp runs/improved/G_final.pt checkpoints/G_improved.pt
-python app.py            # add --share for a public link
+python -m src.evaluate --improved runs/improved_v2/G_final.pt --improved_run improved_v2
+python app.py            # uses checkpoints/G_improved.pt; add --share for a public link
 ```
 
-To rebuild the report with the latest results: `cd report && npm install docx && node build_report.js`.
+To rebuild the report: `cd report && npm install docx && node build_report.js`.
 
 ## Repository structure
 
@@ -78,7 +89,7 @@ To rebuild the report with the latest results: `cd report && npm install docx &&
 
 ## Limitations
 
-64×64 images are thumbnails, good for ideas on colour, pattern and silhouette but not for product photos. Each model was trained with one seed because of Colab time limits. The category filter in the app depends on the classifier.
+64×64 images are thumbnails, good for ideas on colour, pattern and silhouette but not for product photos. Each model was trained with one seed because of Colab time limits, and the improved model does not yet balance the rarest categories. The category filter in the app depends on the classifier.
 
 ## Key references
 

@@ -38,6 +38,8 @@ from .data import load_npz, to_tensor_uint8
 from .models import load_generator
 from .train import fixed_noise
 
+LABEL = "Improved (SN + hinge)"
+
 
 # ----------------------------------------------------------------- features
 class Inception:
@@ -187,7 +189,7 @@ def main(args):
     fig, ax = plt.subplots(figsize=(13, 4.5))
     ax.bar(xs - w, real_p[order], w, label="Real data", color="#9aa5b1")
     ax.bar(xs, gen_dists["baseline"][order], w, label="Baseline DCGAN", color="#e07a5f")
-    ax.bar(xs + w, gen_dists["improved"][order], w, label="Improved (SN + hinge)", color="#3d7ea6")
+    ax.bar(xs + w, gen_dists["improved"][order], w, label=LABEL, color="#3d7ea6")
     ax.set_xticks(xs); ax.set_xticklabels([names[i] for i in order], rotation=45, ha="right")
     ax.set_ylabel("Share of images"); ax.set_title("Product categories: real vs generated")
     ax.legend(frameon=False); ax.spines[["top", "right"]].set_visible(False)
@@ -212,14 +214,14 @@ def main(args):
     real8 = real_u8[nn_idx].float() / 255.0
     save_image(torch.cat([gen8, real8]), os.path.join(args.out, "nearest_neighbours.png"), nrow=8, padding=2)
 
-    plot_training_curves(args.runs, args.out)
+    plot_training_curves(args.runs, args.out, args.improved_run)
     print(f"\nSaved metrics and figures to {args.out}/")
 
 
-def plot_training_curves(runs_dir, out):
+def plot_training_curves(runs_dir, out, improved_run="improved"):
     logs = {}
-    for name in ("baseline", "improved"):
-        p = os.path.join(runs_dir, name, "log.csv")
+    for name, folder in (("baseline", "baseline"), ("improved", improved_run)):
+        p = os.path.join(runs_dir, folder, "log.csv")
         if os.path.exists(p):
             logs[name] = pd.read_csv(p)
     if not logs:
@@ -250,4 +252,8 @@ if __name__ == "__main__":
     p.add_argument("--runs", default="runs")
     p.add_argument("--n", type=int, default=10000)
     p.add_argument("--out", default="results")
-    main(p.parse_args())
+    p.add_argument("--improved_run", default="improved", help="folder under runs/ with the improved log.csv")
+    p.add_argument("--improved_label", default="Improved (SN + hinge)")
+    a = p.parse_args()
+    LABEL = a.improved_label
+    main(a)

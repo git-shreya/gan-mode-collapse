@@ -1,0 +1,5 @@
+key,name,d,loss,opt,ema,FID,precision,recall,categories_covered,KL_real_gen
+baseline,Baseline DCGAN,DCGAN D with BatchNorm (2.8 M),BCE,"lr 2e-4 / 2e-4, β (0.5, 0.999)",no,64.55,0.0948,0.1965,18/20,0.0663
+v1,v1: SN + hinge,"DCGAN D, spectral norm, no BN (2.8 M)",hinge,"lr 2e-4 / 2e-4, β (0.5, 0.999)",no,80.9,0.1043,0.1444,12/20,0.1804
+v2,v2: + TTUR + EMA,"DCGAN D, spectral norm, no BN (2.8 M)",hinge,"lr_G 1e-4 / lr_D 4e-4, β (0.0, 0.9)",0.999,64.43,0.1144,0.2257,15/20,0.1146
+v3,v3: + SN-DCGAN D,"SN-DCGAN D (Miyato), 9.5 M",hinge,"lr_G 1e-4 / lr_D 4e-4, β (0.0, 0.9)",0.999,75.5,0.0953,0.2127,15/20,0.2337

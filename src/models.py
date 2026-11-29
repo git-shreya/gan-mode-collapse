@@ -67,6 +67,27 @@ class Discriminator(nn.Module):
         return self.net(x).view(-1)
 
 
+class SNDCGANDiscriminator(nn.Module):
+    """Discriminator from Miyato et al. (2018), the architecture spectral norm was tested with,
+    extended by one block for 64x64 input. Each block = 3x3 stride-1 conv + 4x4 stride-2 conv,
+    all spectrally normalised, LeakyReLU(0.1), no BatchNorm. More layers and more capacity than the
+    DCGAN discriminator, which matters because spectral norm caps how strong each layer can be."""
+
+    def __init__(self, nc: int = 3, ch=(64, 128, 256, 512)):
+        super().__init__()
+        layers, c_in = [], nc
+        for c in ch:
+            layers += [spectral_norm(nn.Conv2d(c_in, c, 3, 1, 1)), nn.LeakyReLU(0.1, inplace=True),
+                       spectral_norm(nn.Conv2d(c, c, 4, 2, 1)), nn.LeakyReLU(0.1, inplace=True)]
+            c_in = c
+        layers += [spectral_norm(nn.Conv2d(c_in, ch[-1], 3, 1, 1)), nn.LeakyReLU(0.1, inplace=True)]
+        self.features = nn.Sequential(*layers)               # 64 -> 4x4
+        self.fc = spectral_norm(nn.Linear(ch[-1] * 4 * 4, 1))
+
+    def forward(self, x):
+        return self.fc(self.features(x).flatten(1)).view(-1)
+
+
 def weights_init(m):
     """DCGAN initialisation: N(0, 0.02) for convs, N(1, 0.02) for BatchNorm scale."""
     name = m.__class__.__name__
@@ -80,12 +101,15 @@ def weights_init(m):
         nn.init.zeros_(m.bias)
 
 
-def build(model_type: str, nz: int = NZ):
+def build(model_type: str, nz: int = NZ, d_arch: str = "dcgan"):
     assert model_type in ("baseline", "improved")
     G = Generator(nz)
-    D = Discriminator(use_sn=(model_type == "improved"))
     G.apply(weights_init)
-    D.apply(weights_init)
+    if model_type == "improved" and d_arch == "sndcgan":
+        D = SNDCGANDiscriminator()  # PyTorch default init, as in the SN-GAN reference code
+    else:
+        D = Discriminator(use_sn=(model_type == "improved"))
+        D.apply(weights_init)
     return G, D
 
 

@@ -1,0 +1,33 @@
+{
+  "n_images": 10000,
+  "classifier_test_acc": 0.948,
+  "final_variant": "v2",
+  "baseline": {
+    "FID": 64.55,
+    "precision": 0.0948,
+    "recall": 0.1965,
+    "categories_covered": "18/20",
+    "categories_covered_n": 18,
+    "KL_real_gen": 0.0663,
+    "TVD_real_gen": 0.1175,
+    "mean_classifier_confidence": 0.7314,
+    "latency_ms_per_img_bs1_cuda": 0.844,
+    "latency_ms_per_img_bs64_cuda": 0.19,
+    "latency_ms_per_img_bs1_cpu": 7.252,
+    "generator_params_M": 3.58
+  },
+  "improved": {
+    "FID": 64.43,
+    "precision": 0.1144,
+    "recall": 0.2257,
+    "categories_covered": "15/20",
+    "categories_covered_n": 15,
+    "KL_real_gen": 0.1146,
+    "TVD_real_gen": 0.1756,
+    "mean_classifier_confidence": 0.7058,
+    "latency_ms_per_img_bs1_cuda": 0.486,
+    "latency_ms_per_img_bs64_cuda": 0.186,
+    "latency_ms_per_img_bs1_cpu": 7.162,
+    "generator_params_M": 3.58
+  }
+}
